@@ -161,5 +161,5 @@ The `relevance_service.py` module has a stable interface (`score_batch`).
 To upgrade from token-overlap to embedding-based similarity:
 
 1. Install `sentence-transformers` or configure an embedding API key
-2. Replace the body of `_score_one` in `relevance_service.py`
+2. Replace the body of `score_batch` in `relevance_service.py`
 3. Keep the function signature identical — no other files need to change

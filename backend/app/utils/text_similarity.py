@@ -4,12 +4,12 @@ Token-based text similarity utilities.
 This module provides the relevance scoring fallback used when embedding APIs
 are unavailable. The interface is intentionally simple so that a SPECTER2 or
 sentence-transformer-based implementation can be swapped in later by replacing
-the `compute_similarity` function with an embedding-based one.
+the `prepare_similarity` function with an embedding-based one.
 """
 
 import re
 import math
-from typing import Optional
+from typing import Callable, Optional
 
 
 _STOPWORDS = {
@@ -64,11 +64,15 @@ def token_overlap(text_a: str, text_b: str) -> float:
     Jaccard similarity over token sets — fast O(n) relevance proxy.
     Returns 0.0–1.0.
     """
-    set_a = set(tokenize(text_a))
+    return _overlap(set(tokenize(text_a)), text_b)
+
+
+def _overlap(set_a: set[str], text_b: str) -> float:
     set_b = set(tokenize(text_b))
     if not set_a or not set_b:
         return 0.0
-    return len(set_a & set_b) / len(set_a | set_b)
+    shared = len(set_a & set_b)
+    return shared / (len(set_a) + len(set_b) - shared)
 
 
 def compute_similarity(
@@ -88,12 +92,20 @@ def compute_similarity(
     higher-quality semantic similarity. The function signature is intentionally
     stable so callers do not need to change.
     """
-    title_sim = token_overlap(seed_title, candidate_title)
+    return prepare_similarity(seed_title, seed_abstract)(candidate_title, candidate_abstract)
 
-    if seed_abstract and candidate_abstract:
-        abstract_sim = token_overlap(seed_abstract, candidate_abstract)
-        # Title similarity is slightly more informative — weighted 40/60
-        return 0.4 * title_sim + 0.6 * abstract_sim
 
-    # Fall back to title-only when abstracts are missing
-    return title_sim
+def prepare_similarity(
+    seed_title: str, seed_abstract: Optional[str],
+) -> Callable[[str, Optional[str]], float]:
+    """Tokenize the seed once for all candidates in a batch."""
+    title = set(tokenize(seed_title))
+    abstract = set(tokenize(seed_abstract)) if seed_abstract else None
+
+    def score(candidate_title: str, candidate_abstract: Optional[str]) -> float:
+        title_sim = _overlap(title, candidate_title)
+        if abstract is not None and candidate_abstract:
+            return 0.4 * title_sim + 0.6 * _overlap(abstract, candidate_abstract)
+        return title_sim
+
+    return score
