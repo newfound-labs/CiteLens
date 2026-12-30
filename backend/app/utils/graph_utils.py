@@ -12,13 +12,10 @@ which degrades gracefully to log-normalised citation count ranking.
 """
 
 import math
-from typing import Sequence
+from typing import TYPE_CHECKING
 
-try:
+if TYPE_CHECKING:
     import networkx as nx
-    _NETWORKX_AVAILABLE = True
-except ImportError:
-    _NETWORKX_AVAILABLE = False
 
 
 def build_local_graph(
@@ -33,7 +30,9 @@ def build_local_graph(
                    Only edges between papers in paper_ids are included.
     Returns None if networkx is unavailable.
     """
-    if not _NETWORKX_AVAILABLE:
+    try:
+        import networkx as nx
+    except ImportError:
         return None
 
     g = nx.DiGraph()
@@ -63,11 +62,13 @@ def pagerank_scores(
     - networkx is unavailable
     - the graph has no edges (all reference_ids empty)
     """
-    graph = build_local_graph(paper_ids, reference_map)
+    graph = build_local_graph(paper_ids, reference_map) if any(reference_map.values()) else None
 
     has_edges = graph is not None and graph.number_of_edges() > 0
 
     if has_edges:
+        import networkx as nx
+
         pr = nx.pagerank(graph, alpha=alpha)
         return {pid: pr.get(pid, 0.0) for pid in paper_ids}
 
