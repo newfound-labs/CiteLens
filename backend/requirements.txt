@@ -4,4 +4,7 @@ pydantic>=2.9.0
 pydantic-settings>=2.5.0
 httpx>=0.27.0
 networkx>=3.3
+# networkx 3.x computes pagerank with numpy and scipy but does not install them.
+numpy>=1.26
+scipy>=1.11
 python-dotenv>=1.0.0

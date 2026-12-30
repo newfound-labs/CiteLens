@@ -147,3 +147,20 @@ def test_oa_enriched_papers_use_cnp():
     scored = rank_papers(seed, [rich, poor])
     scores = {s.paper.id: s.impact_score for s in scored}
     assert scores["rich"] > scores["poor"]
+
+
+# ---------------------------------------------------------------------------
+# Local PageRank
+# ---------------------------------------------------------------------------
+
+def test_pagerank_runs_on_a_graph_with_edges():
+    # networkx computes pagerank with numpy and scipy; without them in
+    # requirements.txt this raised ModuleNotFoundError as soon as any
+    # candidate paper referenced another.
+    from app.utils.graph_utils import pagerank_scores
+
+    ids = ["a", "b", "c"]
+    scores = pagerank_scores(ids, {"a": ["b"], "b": ["c"], "c": []}, {"a": 1, "b": 2, "c": 3})
+    assert set(scores) == set(ids)
+    assert scores["c"] > scores["a"]
+    assert abs(sum(scores.values()) - 1.0) < 1e-6
