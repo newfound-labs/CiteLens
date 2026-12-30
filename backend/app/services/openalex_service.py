@@ -50,7 +50,10 @@ def _extract_metrics(data: dict) -> tuple[Optional[float], Optional[float]]:
     return cnp, fwci
 
 
-async def enrich_paper_by_doi(paper: RawPaper) -> RawPaper:
+async def enrich_paper_by_doi(
+    paper: RawPaper,
+    client: Optional[httpx.AsyncClient] = None,
+) -> RawPaper:
     """
     Fetch OpenAlex work by DOI and enrich the RawPaper in-place (returns updated copy).
     Silently returns original if lookup fails — OA enrichment is best-effort.
@@ -60,7 +63,10 @@ async def enrich_paper_by_doi(paper: RawPaper) -> RawPaper:
 
     url = f"{_BASE}/works/https://doi.org/{paper.doi}"
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        if client is None:
+            async with httpx.AsyncClient(timeout=10.0) as own_client:
+                response = await own_client.get(url, params=_params())
+        else:
             response = await client.get(url, params=_params())
         if not response.is_success:
             logger.debug("OA enrichment failed for DOI %s: %s", paper.doi, response.status_code)
@@ -88,15 +94,26 @@ async def enrich_batch(papers: list[RawPaper]) -> list[RawPaper]:
     Papers without a DOI are returned unchanged.
     Errors are swallowed — this is always best-effort.
     """
+    if not any(p.doi for p in papers):
+        return list(papers)
     import asyncio
     semaphore = asyncio.Semaphore(10)  # max 10 concurrent OA requests
 
-    async def _enrich(p: RawPaper) -> RawPaper:
-        async with semaphore:
-            return await enrich_paper_by_doi(p)
+    try:
+        client = httpx.AsyncClient(timeout=10.0)
+    except Exception as exc:
+        logger.warning("OA enrichment skipped: %s", exc)
+        return list(papers)
 
-    tasks = [_enrich(p) for p in papers]
-    results = await asyncio.gather(*tasks, return_exceptions=True)
+    async with client:
+        async def _enrich(p: RawPaper) -> RawPaper:
+            if not p.doi:
+                return p
+            async with semaphore:
+                return await enrich_paper_by_doi(p, client=client)
+
+        tasks = [_enrich(p) for p in papers]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
     enriched: list[RawPaper] = []
     for orig, result in zip(papers, results):
         if isinstance(result, Exception):
