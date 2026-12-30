@@ -12,7 +12,7 @@ When duplicates are found, the record with more metadata wins (merged).
 
 import re
 from app.models.paper import RawPaper
-from app.utils.text_similarity import token_overlap
+from app.utils.text_similarity import tokenize
 
 _TITLE_SIMILARITY_THRESHOLD = 0.85
 
@@ -68,7 +68,7 @@ def deduplicate(papers: list[RawPaper]) -> list[RawPaper]:
     seen_doi: dict[str, int] = {}       # doi → index in result
     seen_ss: dict[str, int] = {}        # semantic_scholar_id → index
     seen_arxiv: dict[str, int] = {}     # arxiv_id → index
-    seen_title: dict[str, int] = {}     # normalised_title → index
+    title_tokens: list[set[str]] = []
 
     result: list[RawPaper] = []
 
@@ -84,9 +84,12 @@ def deduplicate(papers: list[RawPaper]) -> list[RawPaper]:
             existing_idx = seen_arxiv[paper.arxiv_id]
         else:
             # Title similarity check
-            norm = _normalise_title(paper.title)
-            for existing_norm, idx in seen_title.items():
-                if token_overlap(norm, existing_norm) >= _TITLE_SIMILARITY_THRESHOLD:
+            tokens = set(tokenize(_normalise_title(paper.title)))
+            for idx, other in enumerate(title_tokens):
+                if not tokens or not other:
+                    continue
+                common = len(tokens & other)
+                if common / (len(tokens) + len(other) - common) >= _TITLE_SIMILARITY_THRESHOLD:
                     existing_idx = idx
                     break
 
@@ -102,6 +105,6 @@ def deduplicate(papers: list[RawPaper]) -> list[RawPaper]:
                 seen_ss[paper.semantic_scholar_id] = idx
             if paper.arxiv_id:
                 seen_arxiv[paper.arxiv_id] = idx
-            seen_title[_normalise_title(paper.title)] = idx
+            title_tokens.append(tokens)
 
     return result
